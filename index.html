@@ -19,6 +19,8 @@ input,select{width:100%;margin:4px 0}
 .main,[aria-pressed=true]{background:var(--palm);color:var(--on)}
 article{background:var(--card);border-inline-start:6px solid var(--palm);border-radius:12px;padding:12px;margin:10px 0}
 a{color:var(--palm)}
+article img{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin-bottom:8px}
+.wa{display:inline-block;background:#1f7a4a;color:#fff;border-radius:10px;padding:8px 14px;margin:4px 0;text-decoration:none}
 #msg{font-weight:bold;min-height:1.6em}
 </style>
 </head>
@@ -54,6 +56,12 @@ const latin=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const val=id=>latin(document.getElementById(id).value.trim());
 const okPhone=p=>/^\+?\d{9,14}$/.test(p);
 const tel=p=>`<a href="tel:${esc(p)}">${esc(p)}</a>`;
+const wa=p=>{let n=String(p||'').replace(/\D/g,'').replace(/^00/,'');if(/^05\d{8}$/.test(n))n='966'+n.slice(1);else if(/^5\d{8}$/.test(n))n='966'+n;return n?`<a class="wa" href="https://wa.me/${n}" target="_blank" rel="noopener">واتساب</a>`:''};
+const pic=a=>String(a.img||'').startsWith('data:image/')?`<img src="${esc(a.img)}" alt="صورة السعف">`:'';
+async function shrink(f){
+const im=await createImageBitmap(f),k=Math.min(1,700/Math.max(im.width,im.height)),c=document.createElement('canvas');
+c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+return c.toDataURL('image/jpeg',.6)}
 const list=s=>s.docs.map(d=>({id:d.id,...d.data()}));
 
 async function render(){
@@ -66,16 +74,16 @@ return}
 let h='';
 if(tab==='shop'){
 ads=list(await db.collection('ads').get());
-h=ads.map(a=>`<article><h2>${esc(a.farm)}</h2><p>${esc(a.type)}، ${esc(a.city)}<br>المتوفر: ${esc(a.qty)} حزمة<br><b>${esc(a.price)} ر.س للحزمة</b></p>${open===a.id?`<input id="n" inputmode="numeric" placeholder="عدد الحزم"><input id="ph" inputmode="tel" placeholder="رقم جوالك"><button class="main" data-a="send" data-id="${a.id}">أرسل الطلب</button>`:`<button class="main" data-a="open" data-id="${a.id}">اطلب</button>`}</article>`).join('')||'<p>لا توجد عروض بعد.</p>';
+h=ads.map(a=>`<article>${pic(a)}<h2>${esc(a.farm)}</h2><p>${esc(a.type)}، ${esc(a.city)}<br>المتوفر: ${esc(a.qty)} حزمة<br><b>${esc(a.price)} ر.س للحزمة</b></p>${open===a.id?`<input id="n" inputmode="numeric" placeholder="عدد الحزم"><input id="ph" inputmode="tel" placeholder="رقم جوالك"><button class="main" data-a="send" data-id="${a.id}">أرسل الطلب</button>`:`<button class="main" data-a="open" data-id="${a.id}">اطلب</button>`} ${wa(a.phone)}</article>`).join('')||'<p>لا توجد عروض بعد.</p>';
 }
 if(tab==='farm'){
 const mine=list(await db.collection('ads').where('ownerId','==',user.uid).get());
-h='<article><h2>أضف عرض</h2><input id="farm" placeholder="اسم المزرعة"><input id="city" placeholder="المدينة"><select id="type"><option>سعف أخضر</option><option>سعف يابس</option><option>جريد منظف</option></select><input id="qty" inputmode="numeric" placeholder="عدد الحزم"><input id="price" inputmode="numeric" placeholder="سعر الحزمة بالريال (رقم صحيح)"><input id="fph" inputmode="tel" placeholder="رقم الجوال"><button class="main" data-a="add">انشر</button></article>'+
-mine.map(a=>`<article><h2>${esc(a.farm)}: ${esc(a.type)}</h2><p>${esc(a.price)} ر.س، الكمية الحالية:</p><input id="q${a.id}" inputmode="numeric" value="${esc(a.qty)}"><button data-a="qty" data-id="${a.id}">حدّث الكمية</button> <button data-a="del" data-id="${a.id}">احذف</button></article>`).join('');
+h='<article><h2>أضف عرض</h2><input id="farm" placeholder="اسم المزرعة"><input id="city" placeholder="المدينة"><select id="type"><option>سعف أخضر</option><option>سعف يابس</option><option>جريد منظف</option></select><input id="qty" inputmode="numeric" placeholder="عدد الحزم"><input id="price" inputmode="numeric" placeholder="سعر الحزمة بالريال (رقم صحيح)"><input id="fph" inputmode="tel" placeholder="رقم الجوال (05…)"><label>صورة السعف (اختياري)<input id="img" type="file" accept="image/*"></label><button class="main" data-a="add">انشر</button></article>'+
+mine.map(a=>`<article>${pic(a)}<h2>${esc(a.farm)}: ${esc(a.type)}</h2><p>${esc(a.price)} ر.س، الكمية الحالية:</p><input id="q${a.id}" inputmode="numeric" value="${esc(a.qty)}"><button data-a="qty" data-id="${a.id}">حدّث الكمية</button> <button data-a="del" data-id="${a.id}">احذف</button></article>`).join('');
 }
 if(tab==='orders'){
 const [got,sent]=await Promise.all(['farmerId','buyerId'].map(k=>db.collection('orders').where(k,'==',user.uid).get().then(list)));
-const card=(o,label,p)=>`<article><h2>${esc(o.farm)}</h2><p>${esc(o.n)} حزمة ${esc(o.type)}<br><b>الإجمالي: ${esc(o.total)} ر.س</b><br>${label}: ${tel(p)}</p></article>`;
+const card=(o,label,p)=>`<article><h2>${esc(o.farm)}</h2><p>${esc(o.n)} حزمة ${esc(o.type)}<br><b>الإجمالي: ${esc(o.total)} ر.س</b><br>${label}: ${tel(p)}</p>${wa(p)}</article>`;
 h='<h2>طلبات وصلتني</h2>'+(got.map(o=>card(o,'جوال العميل',o.phone)).join('')||'<p>لا يوجد.</p>')+'<h2>طلباتي</h2>'+(sent.map(o=>card(o,'جوال المزارع',o.farmerPhone)).join('')||'<p>لا يوجد.</p>');
 }
 if(now===tab)view.innerHTML=h;
@@ -99,6 +107,7 @@ open='';tab='orders';msg.textContent='تم إرسال طلبك ✅'}
 else if(a==='add'){
 const d={ownerId:user.uid,farm:val('farm'),city:val('city'),type:val('type'),qty:Number(val('qty')),price:Number(val('price')),phone:val('fph')};
 if(!d.farm||!d.city||!Number.isInteger(d.qty)||d.qty<1||!Number.isInteger(d.price)||d.price<1||!okPhone(d.phone)){msg.textContent='أكمل كل الخانات بشكل صحيح';return}
+const f=document.getElementById('img').files[0];if(f)d.img=await shrink(f);
 await db.collection('ads').add(d);msg.textContent='نُشر العرض ✅'}
 else if(a==='qty'){
 const qty=Number(val('q'+id));
