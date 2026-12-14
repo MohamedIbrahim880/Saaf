@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سعف | من المزرعة إليك</title>
+<style>
+:root{--bg:#f3f6f1;--card:#fff;--ink:#17261c;--palm:#1f6b45;--on:#fff;--line:#d5ded3}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101912;--card:#19251c;--ink:#e8f0e8;--palm:#7ac79a;--on:#0f1c13;--line:#2d3d31}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tahoma,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+h1{color:var(--palm);margin:0}
+h2{font-size:1.1rem;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+nav button{flex:1}
+button,input,select{font:inherit;border-radius:10px;border:1px solid var(--line);padding:9px 12px;background:var(--card);color:var(--ink)}
+input,select{width:100%;margin:4px 0}
+.main,[aria-pressed=true]{background:var(--palm);color:var(--on)}
+article{background:var(--card);border-inline-start:6px solid var(--palm);border-radius:12px;padding:12px;margin:10px 0}
+a{color:var(--palm)}
+#msg{font-weight:bold;min-height:1.6em}
+</style>
+</head>
+<body>
+<main>
+<h1>سعف 🌴</h1>
+<nav>
+<button data-v="shop">العروض</button>
+<button data-v="farm">مزرعتي</button>
+<button data-v="orders">الطلبات</button>
+<button data-v="me">حسابي</button>
+</nav>
+<div id="msg" role="status"></div>
+<div id="view">جارٍ التحميل…</div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+apiKey:"AIzaSyDgNLHUtG6Yit5gjy9GaGzNIYzBXbFc31A",
+authDomain:"saaf-52bb4.firebaseapp.com",
+projectId:"saaf-52bb4",
+storageBucket:"saaf-52bb4.firebasestorage.app",
+messagingSenderId:"705568767117",
+appId:"1:705568767117:web:524f209d98c212c5cdf6c4"
+});
+const auth=firebase.auth(),db=firebase.firestore();
+const view=document.getElementById('view'),msg=document.getElementById('msg');
+let tab='shop',user=null,ads=[],open='';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const latin=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const val=id=>latin(document.getElementById(id).value.trim());
+const okPhone=p=>/^\+?\d{9,14}$/.test(p);
+const tel=p=>`<a href="tel:${esc(p)}">${esc(p)}</a>`;
+const list=s=>s.docs.map(d=>({id:d.id,...d.data()}));
+
+async function render(){
+const now=tab;
+document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===tab));
+if(tab!=='shop'&&!user)tab='me';
+if(tab==='me'){
+view.innerHTML=user?`<article><p>${esc(user.email)}</p><button data-a="out">تسجيل الخروج</button></article>`:`<article><h2>ادخل أو أنشئ حساب</h2><input id="em" type="email" placeholder="البريد الإلكتروني"><input id="pw" type="password" placeholder="كلمة المرور (6 خانات على الأقل)"><button class="main" data-a="in">دخول</button> <button data-a="up">حساب جديد</button></article>`;
+return}
+let h='';
+if(tab==='shop'){
+ads=list(await db.collection('ads').get());
+h=ads.map(a=>`<article><h2>${esc(a.farm)}</h2><p>${esc(a.type)}، ${esc(a.city)}<br>المتوفر: ${esc(a.qty)} حزمة<br><b>${esc(a.price)} ر.س للحزمة</b></p>${open===a.id?`<input id="n" inputmode="numeric" placeholder="عدد الحزم"><input id="ph" inputmode="tel" placeholder="رقم جوالك"><button class="main" data-a="send" data-id="${a.id}">أرسل الطلب</button>`:`<button class="main" data-a="open" data-id="${a.id}">اطلب</button>`}</article>`).join('')||'<p>لا توجد عروض بعد.</p>';
+}
+if(tab==='farm'){
+const mine=list(await db.collection('ads').where('ownerId','==',user.uid).get());
+h='<article><h2>أضف عرض</h2><input id="farm" placeholder="اسم المزرعة"><input id="city" placeholder="المدينة"><select id="type"><option>سعف أخضر</option><option>سعف يابس</option><option>جريد منظف</option></select><input id="qty" inputmode="numeric" placeholder="عدد الحزم"><input id="price" inputmode="numeric" placeholder="سعر الحزمة بالريال (رقم صحيح)"><input id="fph" inputmode="tel" placeholder="رقم الجوال"><button class="main" data-a="add">انشر</button></article>'+
+mine.map(a=>`<article><h2>${esc(a.farm)}: ${esc(a.type)}</h2><p>${esc(a.price)} ر.س، الكمية الحالية:</p><input id="q${a.id}" inputmode="numeric" value="${esc(a.qty)}"><button data-a="qty" data-id="${a.id}">حدّث الكمية</button> <button data-a="del" data-id="${a.id}">احذف</button></article>`).join('');
+}
+if(tab==='orders'){
+const [got,sent]=await Promise.all(['farmerId','buyerId'].map(k=>db.collection('orders').where(k,'==',user.uid).get().then(list)));
+const card=(o,label,p)=>`<article><h2>${esc(o.farm)}</h2><p>${esc(o.n)} حزمة ${esc(o.type)}<br><b>الإجمالي: ${esc(o.total)} ر.س</b><br>${label}: ${tel(p)}</p></article>`;
+h='<h2>طلبات وصلتني</h2>'+(got.map(o=>card(o,'جوال العميل',o.phone)).join('')||'<p>لا يوجد.</p>')+'<h2>طلباتي</h2>'+(sent.map(o=>card(o,'جوال المزارع',o.farmerPhone)).join('')||'<p>لا يوجد.</p>');
+}
+if(now===tab)view.innerHTML=h;
+}
+
+document.addEventListener('click',async e=>{
+const b=e.target.closest('button');if(!b)return;
+const {v,a,id}=b.dataset;msg.textContent='';
+b.disabled=true;
+try{
+if(v){tab=v;open=''}
+else if(a==='in')await auth.signInWithEmailAndPassword(val('em'),document.getElementById('pw').value);
+else if(a==='up')await auth.createUserWithEmailAndPassword(val('em'),document.getElementById('pw').value);
+else if(a==='out')await auth.signOut();
+else if(a==='open'){if(!user){tab='me';msg.textContent='سجّل دخولك أولًا'}else open=id}
+else if(a==='send'){
+const ad=ads.find(x=>x.id===id),n=Number(val('n')),phone=val('ph');
+if(!Number.isInteger(n)||n<1||n>ad.qty||!okPhone(phone)){msg.textContent='تأكد من العدد ورقم الجوال';return}
+await db.collection('orders').add({buyerId:user.uid,farmerId:ad.ownerId,adId:id,farm:ad.farm,type:ad.type,n,total:n*ad.price,phone,farmerPhone:ad.phone});
+open='';tab='orders';msg.textContent='تم إرسال طلبك ✅'}
+else if(a==='add'){
+const d={ownerId:user.uid,farm:val('farm'),city:val('city'),type:val('type'),qty:Number(val('qty')),price:Number(val('price')),phone:val('fph')};
+if(!d.farm||!d.city||!Number.isInteger(d.qty)||d.qty<1||!Number.isInteger(d.price)||d.price<1||!okPhone(d.phone)){msg.textContent='أكمل كل الخانات بشكل صحيح';return}
+await db.collection('ads').add(d);msg.textContent='نُشر العرض ✅'}
+else if(a==='qty'){
+const qty=Number(val('q'+id));
+if(!Number.isInteger(qty)||qty<0){msg.textContent='كمية غير صحيحة';return}
+await db.collection('ads').doc(id).update({qty});msg.textContent='تم التحديث'}
+else if(a==='del'){if(!confirm('حذف العرض؟'))return;await db.collection('ads').doc(id).delete()}
+await render();
+}catch(err){msg.textContent='تعذّر التنفيذ: '+(err.code||err.message)}
+finally{b.disabled=false}
+});
+auth.onAuthStateChanged(u=>{user=u;if(u&&tab==='me')tab='shop';render().catch(err=>view.textContent='تعذّر التحميل: '+err.code)});
+</script>
+</body>
+</html>
